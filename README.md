@@ -126,41 +126,49 @@ Kalau mau supervisor systemd yang lebih kuat, pakai `--install`.
 
 ---
 
-## Zero dev fee — cara verifikasi
+## Zero dev fee — sudah 0 permanen di dalam binary
 
-Binary di repo ini sudah dipatch: `DEV_FEE_PERCENT` diubah dari `2.0` → `0.0`
-pada `src/dev_fee.rs`, lalu di-build ulang.
+Binary `binary/seine` di repo ini **sudah dikompilasi** dari source yang dipatch
+(`src/dev_fee.rs`: `DEV_FEE_PERCENT` diubah `2.0` → `0.0`).
 
-Script memverifikasi sendiri saat start:
+Artinya: **tidak ada langkah patch setelah download.** Lo clone, jalan, langsung
+mining dengan dev fee 0. Tidak ada yang perlu dirubah, tidak ada build ulang,
+tidak ada yang perlu diingat nanti.
+
+Script memverifikasi dengan **hash** (instan, offline, tanpa menjalankan miner
+kedua). Kalau binary Lo berbeda hash-nya, script berhenti dan memberi tahu —
+supaya Lo tidak diam-diam mining ke address dev.
 
 ```
 ✔ binary: seine v0.3.1
 ✔ dev fee: 0.0 (patch aktif)
 ```
 
-Cara kerjanya: script menyalakan instance seine sementara (1 thread, data-dir
-terpisah, port acak), membaca `/v1/runtime/state` lewat control API, memastikan
-`dev_fee_percent` = 0, lalu mematikan instance itu. Tidak mengganggu miner yang
-sedang jalan.
+Hash yang harus cocok:
 
-Verifikasi manual kalau mau:
+```
+md5     57ce0c8fcd95bac9ef1eb4054cb59221
+sha256  03bf080459fc553ebad26ee0aca7d4d938d71502bf7df1cd60be8df379e81f9a
+size    13374200 bytes
+```
+
+Script juga menjalankan miner dengan `--no-auto-update --disable-update-check`,
+jadi binary patched Lo **tidak akan ditimpa** versi resmi yang dev fee-nya 2%.
+
+Verifikasi manual kalau mau lihat sendiri angkanya:
 
 ```bash
 ./binary/seine --address <wallet> --pool-url bntpool.com:3333 --threads 1 \
   --data-dir /tmp/c --api-server --api-bind 127.0.0.1:9999 --ui plain
-# di terminal lain:
+# terminal lain:
 TOK=$(cat /tmp/c/control-api.cookie)
 curl -H "Authorization: Bearer $TOK" http://127.0.0.1:9999/v1/runtime/state
-# cari "dev_fee_percent":0.0
+# cari: "dev_fee_percent":0.0
 ```
 
-Hash binary:
-
-```
-sha256 03bf080459fc553ebad26ee0aca7d4d938d71502bf7df1cd60be8df379e81f9a
-md5    57ce0c8fcd95bac9ef1eb4054cb59221
-size   13374200 bytes
-```
+Catatan: `strings binary/seine | grep SEiNEceu` tetap menemukan address dev-fee.
+Itu normal — constant string-nya masih ada di binary, yang berubah adalah
+persentasenya (0.0), sehingga address itu tidak pernah dipakai.
 
 ---
 

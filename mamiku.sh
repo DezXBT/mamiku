@@ -193,38 +193,24 @@ ensure_binary() {
     return 1
 }
 
+# Binary di repo ini sudah dikompilasi dengan DEV_FEE_PERCENT = 0.0.
+# Verifikasi dilakukan dengan hash (instan, offline, tanpa nyalakan miner kedua),
+# BUKAN dengan menjalankan instance probe — probe ikut connect ke pool dan
+# meninggalkan worker sampah (seine-xxxx).
+EXPECTED_MD5="57ce0c8fcd95bac9ef1eb4054cb59221"
+EXPECTED_SHA256="03bf080459fc553ebad26ee0aca7d4d938d71502bf7df1cd60be8df379e81f9a"
+
 check_dev_fee_zero() {
-    # Pakai control API seine untuk membaca dev_fee_percent.
-    # Instance terpisah: data-dir sendiri, port acak, 1 thread, lalu langsung dibunuh.
-    # API butuh bearer token yang seine tulis ke <data-dir>/control-api.cookie.
-    local tmpd port reply pid rc=1 i tok cookie
-    tmpd=$(mktemp -d)
-    port=$(( 18000 + RANDOM % 2000 ))
-    cookie="$tmpd/control-api.cookie"
-
-    "$BIN" --address "$WALLET" --pool-url "$POOL" \
-        --threads 1 --ui plain --no-auto-update --disable-update-check \
-        --data-dir "$tmpd" --api-server --api-bind "127.0.0.1:${port}" \
-        >"$tmpd/probe.log" 2>&1 &
-    pid=$!
-
-    for i in $(seq 1 30); do
-        sleep 0.5
-        kill -0 "$pid" 2>/dev/null || break
-        [ -r "$cookie" ] || continue
-        tok=$(tr -d '[:space:]' <"$cookie" 2>/dev/null)
-        [ -n "$tok" ] || continue
-        reply=$(curl -sf -m 2 -H "Authorization: Bearer ${tok}" \
-            "http://127.0.0.1:${port}/v1/runtime/state" 2>/dev/null) || continue
-        if printf '%s' "$reply" | grep -qE '"dev_fee_percent":[[:space:]]*0(\.0+)?[,}]'; then
-            rc=0; break
-        fi
-    done
-
-    kill -9 "$pid" 2>/dev/null
-    wait "$pid" 2>/dev/null
-    rm -rf "$tmpd"
-    return $rc
+    local md5 sha
+    if command -v md5sum >/dev/null 2>&1; then
+        md5=$(md5sum "$BIN" 2>/dev/null | awk '{print $1}')
+        [ "$md5" = "$EXPECTED_MD5" ] && return 0
+    fi
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha=$(sha256sum "$BIN" 2>/dev/null | awk '{print $1}')
+        [ "$sha" = "$EXPECTED_SHA256" ] && return 0
+    fi
+    return 1
 }
 
 # ---------------------------------------------------------------- worker
@@ -246,6 +232,8 @@ start_miner() {
         --address "${WALLET}.${WORKER}"
         --threads "$THREADS"
         --cpu-profile "$PROFILE"
+        --no-auto-update
+        --disable-update-check
     )
     log "start: ${BIN##*/} --threads ${THREADS} --cpu-profile ${PROFILE} worker=${WORKER}"
     if [ "$DAEMON" -eq 1 ]; then
